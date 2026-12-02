@@ -26,6 +26,7 @@ from .observability import (
     RUM_NAV,
     SECURITY_EVENTS,
     event,
+    is_synthetic_traffic,
     tracer,
 )
 from .security import (
@@ -180,9 +181,15 @@ def compose():
             flash(e, "error")
         return render_template("compose.html", page="compose", form=request.form), 400
 
-    with tracer().start_as_current_span("deliver_email"):
+    synthetic = is_synthetic_traffic()
+    with tracer().start_as_current_span("deliver_email") as span:
+        span.set_attribute("mail.synthetic", synthetic)
         db.store_message(current_user(), recipient, subject, body)
-        mailer.relay(current_user(), recipient, subject, body)
+        if not synthetic:
+            # Robots test the webmail itself; they do not flood the real MTA.
+            # SMTP availability is covered separately by the blackbox TCP probe.
+            with tracer().start_as_current_span("smtp_relay"):
+                mailer.relay(current_user(), recipient, subject, body)
     EMAILS_SENT.inc()
     event("email_sent", user=current_user(), to=recipient)
     flash("Message sent.", "info")
@@ -219,8 +226,7 @@ def rum():
     Synthetic robots identify themselves (header / User-Agent) and are excluded,
     so RUM only reflects real users (course L6: RUM vs synthetic).
     """
-    ua = request.headers.get("User-Agent", "")
-    if request.headers.get("Synthetic-Monitoring") or "SyntheticMonitor" in ua or "k6" in ua:
+    if is_synthetic_traffic():
         return ("", 204)
     data = request.get_json(silent=True, force=True)
     if not isinstance(data, dict) or request.content_length and request.content_length > 8192:

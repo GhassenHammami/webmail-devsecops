@@ -130,6 +130,18 @@ def event(name, level=logging.INFO, **fields):
     log.log(level, name, extra={"fields": fields})
 
 
+def is_synthetic_traffic():
+    """True for monitoring robots (Playwright synthetic check, k6 load test).
+
+    They identify themselves with a header or User-Agent (course L6 hygiene rule),
+    so they can be excluded from RUM and kept from sending real email.
+    """
+    ua = request.headers.get("User-Agent", "")
+    return bool(
+        request.headers.get("Synthetic-Monitoring") or "SyntheticMonitor" in ua or "k6" in ua
+    )
+
+
 # ------------------------------------------------------------------------- traces
 _tracer_ready = False
 

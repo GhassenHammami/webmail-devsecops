@@ -159,6 +159,21 @@ def test_security_counters_start_at_zero(client):
     assert 'webmail_login_attempts_total{result="blocked"}' in body
 
 
+def test_synthetic_mail_is_not_relayed(client, monkeypatch):
+    from webmail import mailer
+
+    relayed = []
+    monkeypatch.setattr(mailer, "relay", lambda *a: relayed.append(a))
+    login(client)
+    token = csrf(client, "/compose")
+    form = {"to": "bob", "subject": "probe", "body": "x", "csrf_token": token}
+    assert client.post("/compose", data=form,
+                       headers={"Synthetic-Monitoring": "true"}).status_code == 302
+    assert relayed == []                       # robot: stored, not sent over SMTP
+    send(client, "bob", "real mail")
+    assert len(relayed) == 1                   # real user: relayed
+
+
 def test_rum_beacon_accepted_and_synthetic_excluded(client):
     beacon = {"page": "inbox", "nav": {"ttfb": 42, "load": 300}, "lcp": 512, "cls": 0.02}
     assert client.post("/rum", json=beacon).status_code == 204
