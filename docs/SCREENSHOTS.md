@@ -19,7 +19,7 @@ sort in report order. ✅ = must have, ➕ = nice to have.
 
 ## 3. Platform up
 - [ ] ✅ `10-containers.png`: VM: `docker ps --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"`
-- [ ] ✅ `11-webmail-inbox.png`: browser: webmail inbox (prod, http://192.168.6.129:8080)
+- [ ] ✅ `11-webmail-inbox.png`: browser: webmail inbox (prod, http://192.168.160.129:8080)
 - [ ] ➕ `12-webmail-message.png`: browser: a message open (reading view)
 - [ ] ✅ `13-prometheus-targets.png`: Prometheus → Status → Targets, all UP
 - [ ] ✅ `14-mailpit.png`: Mailpit inbox with a mail relayed over SMTP (open the "Headers" tab)

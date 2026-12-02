@@ -6,9 +6,9 @@ platform is running, PROD has been deployed by a green pipeline, and these tabs 
 | Tab | URL |
 |---|---|
 | GitHub | repository → Actions |
-| Grafana | `http://192.168.6.129:3000` → SecureMail · Overview |
-| Webmail TEST | `http://192.168.6.129:8081` |
-| Mailpit | `http://192.168.6.129:8025` |
+| Grafana | `http://192.168.160.129:3000` → SecureMail · Overview |
+| Webmail TEST | `http://192.168.160.129:8081` |
+| Mailpit | `http://192.168.160.129:8025` |
 
 📸 marks the screenshots for the report.
 

@@ -98,10 +98,10 @@ Push any commit to `main` (or Actions → DevSecOps pipeline → **Run workflow*
 run takes longer because it downloads the scanner images and the vulnerability
 databases. At the end:
 
-- PROD: `http://192.168.6.129:8080` (sign in as `alice`, password in `/opt/webmail/credentials.env`)
-- TEST: `http://192.168.6.129:8081`
-- Grafana: `http://192.168.6.129:3000` (admin / `GRAFANA_ADMIN_PASSWORD`)
-- Prometheus: `http://192.168.6.129:9090` · Alertmanager: `:9093` · Mailpit: `:8025`
+- PROD: `http://192.168.160.129:8080` (sign in as `alice`, password in `/opt/webmail/credentials.env`)
+- TEST: `http://192.168.160.129:8081`
+- Grafana: `http://192.168.160.129:3000` (admin / `GRAFANA_ADMIN_PASSWORD`)
+- Prometheus: `http://192.168.160.129:9090` · Alertmanager: `:9093` · Mailpit: `:8025`
 
 📸 `08-pipeline-green`, `09-gate-pass`, `10-containers` … `14-mailpit`
 
