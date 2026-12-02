@@ -29,7 +29,7 @@ The patch "simplifies" the search feature. In doing so it:
 ### 2-3. Commit and pull request trigger the pipeline
 The script commits and pushes branch `feature/faster-search`. On GitHub, open a pull
 request to `main`. The pipeline starts automatically.
-📸 `15-vuln-diff` (PR → Files changed)
+📸 `16-sqli-xss-vulnerable-diff` (PR → Files changed)
 
 ### 4-5. SAST detects and classifies
 In the run, the **SAST (Semgrep)** job reports:
@@ -47,7 +47,7 @@ The **unit & security regression tests** fail too (`test_search_is_not_injectabl
 **Security gate (code, deps, secrets, image)** fails with ❌ BLOCKED. Open the run's
 **Summary**: the gate table lists each finding, its severity and the action
 (**block** for high, **ticket** for medium). A GitHub issue is opened for the medium finding.
-📸 `16-pipeline-blocked`, `17-gate-blocked`, `18-semgrep-finding`, `20-issue-ticket`
+📸 `17-pr-checks-failing`, `18-pr-merge-blocked`, `19-sast-gate-blocked`, `20-dast-gate-blocked`, `23-medium-finding-ticket`
 
 ### 7. Deploy to the test environment
 Even though the gate blocked, **Deploy to TEST** runs: TEST is isolated and is where
@@ -59,7 +59,7 @@ reaches users.
 Expected alerts include *Cross Site Scripting (Reflected)* (High) and *SQL Injection*
 (High), plus header findings. The **Security gate (running application)** blocks as well.
 Download the artifact `report-dast` and open `zap.html`.
-📸 `19-zap-report`
+📸 `21-zap-report`, `22-zap-alerts`
 
 **Show the exploit by hand** on TEST (`:8081`, signed in as alice), in the search box:
 
@@ -70,11 +70,11 @@ Download the artifact `report-dast` and open `zap.html`.
 | `x'` | shows `sqlite3.OperationalError` (error-based injection) |
 | `<img src=x onerror=alert(1)>` | injected into the page; the CSP blocks execution (defence in depth) |
 
-📸 `21-sqli-exploit`
+📸 `24`–`27` (UNION, OR 1=1, error leak on TEST; PROD safe)
 
 **In Grafana / Mailpit**: Security dashboard shows the gate BLOCKED and the HIGH
 findings; a `SecurityGateBlocked` e-mail arrives in Mailpit (`security@securemail.lab`).
-📸 `22-security-dashboard`, `23-alert-email`
+📸 `28-security-dashboard-blocked`, `29-security-gate-alert-email`
 
 ### Remediation
 ```bash
@@ -82,7 +82,7 @@ demo/02-fix-vulnerability.sh
 ```
 The same PR re-runs: all green. Merge the PR → pipeline on `main` → PROD deployed
 (blue annotation on the dashboards).
-📸 `24-fix-green`
+📸 `30-fix-pr-green`, `31-fix-merged-deployed`
 
 ---
 
@@ -94,7 +94,7 @@ loadtest/run.sh
 ```
 About 5 minutes: ramp to 40 virtual users, hold, stress at 80, ramp down. k6 prints a
 summary with the thresholds (p95 < 800 ms, errors < 1 %).
-📸 `25-k6-run`
+📸 `36-k6-thresholds`, `37-k6-results`
 
 ### 10. Observe CPU, RAM and response time in Grafana
 - **Performance & infrastructure**: VM CPU and memory rise, webmail container CPU,
@@ -103,13 +103,13 @@ summary with the thresholds (p95 < 800 ms, errors < 1 %).
   durations grow; Apdex may dip.
 - **Overview**: latency vs baseline; under stress the p95 may cross the anomaly band
   (`LatencyAnomaly`, `HighLatencyP95` → e-mail in Mailpit).
-📸 `26-perf-dashboard`, `27-ux-dashboard`, `30-alert-firing`
+📸 `38-performance-dashboard`, `39-user-experience-dashboard`
 
 **Drill down** (Grafana → Explore):
 - Loki: `{service="webmail", env="prod"} | json | event="email_sent"`, then click a
   log line's `TraceID` to open the trace in Tempo (Flask request → SQLite queries →
   `deliver_email`).
-📸 `28-logs`, `29-trace`
+📸 `40-loki-logs` … `44-tempo-trace-compose`
 
 ---
 
@@ -117,9 +117,9 @@ summary with the thresholds (p95 < 800 ms, errors < 1 %).
 
 | Script | Shows | Where to look |
 |---|---|---|
-| `demo/03-brute-force.sh` | 60 wrong passwords: first 401s, then **429 + Retry-After** | Security dashboard, `BruteForceSuspected` e-mail 📸 `31-bruteforce` |
-| `demo/04-idor-probe.sh` | Bob tries other users' message ids → **404** | Loki `event="access_denied"`, `AccessControlViolations` 📸 `32-idor` |
-| `demo/05-leak-a-secret.sh` | A (fake) GitHub token committed → Gitleaks **critical** | PR pipeline blocked |
-| `demo/06-vulnerable-dependency.sh` | PyYAML 5.3.1 (CVE-2020-14343) → Trivy **critical** | PR pipeline blocked |
+| `demo/03-brute-force.sh` | 60 wrong passwords: first 401s, then **429 + Retry-After** | Security dashboard, `BruteForceSuspected` e-mail 📸 `45`–`48` |
+| `demo/04-idor-probe.sh` | Bob tries other users' message ids → **404** | Loki `event="access_denied"`, `AccessControlViolations` 📸 `49`–`51` |
+| `demo/05-leak-a-secret.sh` | A (fake) GitHub token committed → Gitleaks **critical** | PR pipeline blocked 📸 `32`–`33` |
+| `demo/06-vulnerable-dependency.sh` | PyYAML 5.3.1 (CVE-2020-14343) → Trivy **critical** | PR pipeline blocked 📸 `34`–`35` |
 
 Clean up the demo branches afterwards (close the PRs, delete the branches).

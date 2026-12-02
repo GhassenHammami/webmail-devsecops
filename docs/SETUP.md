@@ -28,7 +28,7 @@ sudo apt update
 sudo apt -y install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 sudo usermod -aG docker $USER      # then log out and back in
 ```
-📸 `01-vm-hardware`, `02-vm-os`, `03-docker`, `04-vm-snapshot`
+📸 `01-vm-hardware`, `02-vm-os`, `03-docker-installed`, `04-vm-snapshot`
 
 ## 2. Put the code on GitHub
 
@@ -54,7 +54,7 @@ sudo usermod -aG docker $USER      # then log out and back in
    (Settings → Developer settings → Fine-grained tokens, with "Contents: read and write")
    instead of your password.
 
-📸 `05-repo`
+📸 `05-github-repo`
 
 ## 3. Prepare the VM for the project
 
@@ -79,7 +79,7 @@ The synthetic robot keeps failing until the pipeline has deployed PROD once. Tha
    ```
 3. The runner appears as **Idle** in GitHub. It runs as a service, so it survives reboots.
 
-📸 `06-runner`, `07-runner-service`
+📸 `06-fork-pr-approval`, `07-runner-registered`, `08-runner-service`
 
 ## 5. Protect `main` (blocking policy on pull requests)
 
@@ -103,7 +103,7 @@ databases. At the end:
 - Grafana: `http://192.168.160.129:3000` (admin / `GRAFANA_ADMIN_PASSWORD`)
 - Prometheus: `http://192.168.160.129:9090` · Alertmanager: `:9093` · Mailpit: `:8025`
 
-📸 `08-pipeline-green`, `09-gate-pass`, `10-containers` … `14-mailpit`
+📸 `09-platform-containers` … `15-prometheus-targets`
 
 ## 7. Optional: Discord notifications
 
