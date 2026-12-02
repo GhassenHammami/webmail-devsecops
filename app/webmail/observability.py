@@ -51,6 +51,14 @@ SECURITY_EVENTS = Counter(
 )
 BUILD_INFO = Gauge("webmail_build_info", "Build information", ["version", "env"])
 
+# Create every known label combination at 0 when the app starts. Prometheus cannot
+# see the first increment of a series that does not exist yet (no "before" value),
+# so increase()/rate() would miss the very first attack. Pre-initialising fixes that.
+for _type in ("csrf_failure", "access_denied", "rate_limited", "invalid_input"):
+    SECURITY_EVENTS.labels(_type)
+for _result in ("success", "failure", "blocked"):
+    LOGIN_ATTEMPTS.labels(_result)
+
 # Real User Monitoring (course L6 - RUM): timings reported by real browsers.
 RUM_NAV = Histogram(
     "webmail_rum_navigation_seconds",

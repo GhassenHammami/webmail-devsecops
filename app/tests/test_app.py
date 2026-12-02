@@ -152,6 +152,13 @@ def test_metrics_exposed(client):
     assert 'webmail_login_attempts_total{result="success"}' in body
 
 
+def test_security_counters_start_at_zero(client):
+    # Series must exist before the first attack, or Prometheus misses the first increase.
+    body = client.get("/metrics").get_data(as_text=True)
+    assert 'webmail_security_events_total{type="access_denied"}' in body
+    assert 'webmail_login_attempts_total{result="blocked"}' in body
+
+
 def test_rum_beacon_accepted_and_synthetic_excluded(client):
     beacon = {"page": "inbox", "nav": {"ttfb": 42, "load": 300}, "lcp": 512, "cls": 0.02}
     assert client.post("/rum", json=beacon).status_code == 204
