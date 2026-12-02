@@ -136,10 +136,10 @@ def is_synthetic_traffic():
     They identify themselves with a header or User-Agent (course L6 hygiene rule),
     so they can be excluded from RUM and kept from sending real email.
     """
+    if "Synthetic-Monitoring" in request.headers:
+        return True
     ua = request.headers.get("User-Agent", "")
-    return bool(
-        request.headers.get("Synthetic-Monitoring") or "SyntheticMonitor" in ua or "k6" in ua
-    )
+    return "SyntheticMonitor" in ua or "k6" in ua
 
 
 # ------------------------------------------------------------------------- traces
