@@ -39,3 +39,11 @@ exceptions:
     reason: "Lab runs over plain HTTP on a private NAT network. Enable SESSION_COOKIE_SECURE behind TLS."
     approved_by: "security-referent"
     expires: "2027-06-30"
+  - id: "zap:20012"            # Anti-CSRF Tokens Check - triaged FALSE POSITIVE (issue #3)
+    reason: >-
+      ZAP flags the header search box: a GET form (/search?q=) present on every page.
+      It is read-only and changes no state, so it needs no CSRF token. Every
+      state-changing form (login, logout, compose, delete) carries csrf_token,
+      verified server-side and covered by unit tests.
+    approved_by: "security-referent"
+    expires: "2027-06-30"
