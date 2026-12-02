@@ -35,8 +35,20 @@ def get_db():
     if "db" not in g:
         g.db = sqlite3.connect(current_app.config["DB_PATH"], timeout=10)
         g.db.row_factory = sqlite3.Row
-        g.db.execute("PRAGMA journal_mode=WAL")
+        g.db.execute("PRAGMA journal_mode=WAL")  # setup, not traced
     return g.db
+
+
+def _query(sql, params=(), db=None):
+    """Run one parameterised statement through a cursor.
+
+    Queries go through cursor.execute() rather than the sqlite3-only shortcut
+    connection.execute(): OpenTelemetry's SQLite instrumentation traces DB-API
+    cursors, so each query then shows up as its own span in Tempo.
+    """
+    cur = (db or get_db()).cursor()
+    cur.execute(sql, params)
+    return cur
 
 
 def close_db(_exc=None):
@@ -85,7 +97,7 @@ def _welcome(db, username, domain):
 
 
 def verify_user(username, password):
-    row = get_db().execute(
+    row = _query(
         "SELECT password_hash FROM users WHERE username = ?", (username,)
     ).fetchone()
     if row is None:
@@ -97,13 +109,13 @@ def verify_user(username, password):
 
 def user_exists(username):
     return (
-        get_db().execute("SELECT 1 FROM users WHERE username = ?", (username,)).fetchone()
+        _query("SELECT 1 FROM users WHERE username = ?", (username,)).fetchone()
         is not None
     )
 
 
 def list_messages(owner, folder, limit=50):
-    return get_db().execute(
+    return _query(
         "SELECT id, sender, recipient, subject, substr(body, 1, 140) AS snippet,"
         " created_at, is_read FROM messages"
         " WHERE owner = ? AND folder = ? ORDER BY created_at DESC LIMIT ?",
@@ -112,27 +124,27 @@ def list_messages(owner, folder, limit=50):
 
 
 def unread_count(owner):
-    return get_db().execute(
+    return _query(
         "SELECT COUNT(*) FROM messages WHERE owner = ? AND folder = 'inbox' AND is_read = 0",
         (owner,),
     ).fetchone()[0]
 
 
 def get_message(message_id):
-    return get_db().execute(
+    return _query(
         "SELECT * FROM messages WHERE id = ?", (message_id,)
     ).fetchone()
 
 
 def mark_read(message_id):
     db = get_db()
-    db.execute("UPDATE messages SET is_read = 1 WHERE id = ?", (message_id,))
+    _query("UPDATE messages SET is_read = 1 WHERE id = ?", (message_id,))
     db.commit()
 
 
 def delete_message(message_id):
     db = get_db()
-    db.execute("DELETE FROM messages WHERE id = ?", (message_id,))
+    _query("DELETE FROM messages WHERE id = ?", (message_id,))
     db.commit()
 
 
@@ -142,12 +154,12 @@ def store_message(sender, recipient, subject, body):
     now = time.time()
     domain = current_app.config["MAIL_DOMAIN"]
     params = (f"{sender}@{domain}", f"{recipient}@{domain}", subject, body, now)
-    db.execute(
+    _query(
         "INSERT INTO messages (owner, folder, sender, recipient, subject, body, created_at)"
         " VALUES (?, 'inbox', ?, ?, ?, ?, ?)",
         (recipient, *params),
     )
-    db.execute(
+    _query(
         "INSERT INTO messages (owner, folder, sender, recipient, subject, body, created_at)"
         " VALUES (?, 'sent', ?, ?, ?, ?, ?)",
         (sender, *params),
@@ -163,7 +175,7 @@ def search_messages(owner, term, limit=50):
     """
     escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     pattern = f"%{escaped}%"
-    return get_db().execute(
+    return _query(
         "SELECT id, folder, sender, recipient, subject, substr(body, 1, 140) AS snippet,"
         " created_at, is_read FROM messages"
         " WHERE owner = ? AND (subject LIKE ? ESCAPE '\\' OR body LIKE ? ESCAPE '\\')"

@@ -1,8 +1,8 @@
 diff --git a/app/webmail/db.py b/app/webmail/db.py
-index 03f7fb8..4f27dcc 100644
+index c079d4f..00c0535 100644
 --- a/app/webmail/db.py
 +++ b/app/webmail/db.py
-@@ -158,15 +158,12 @@ def store_message(sender, recipient, subject, body):
+@@ -170,15 +170,12 @@ def store_message(sender, recipient, subject, body):
  def search_messages(owner, term, limit=50):
      """Search the user's own mailbox.
  
@@ -12,7 +12,7 @@ index 03f7fb8..4f27dcc 100644
      """
 -    escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 -    pattern = f"%{escaped}%"
--    return get_db().execute(
+-    return _query(
 -        "SELECT id, folder, sender, recipient, subject, substr(body, 1, 140) AS snippet,"
 -        " created_at, is_read FROM messages"
 -        " WHERE owner = ? AND (subject LIKE ? ESCAPE '\\' OR body LIKE ? ESCAPE '\\')"
@@ -27,7 +27,7 @@ index 03f7fb8..4f27dcc 100644
 +    )
 +    return get_db().execute(query).fetchall()
 diff --git a/app/webmail/routes.py b/app/webmail/routes.py
-index 3a09879..0428183 100644
+index 9eeb741..8a1d9b7 100644
 --- a/app/webmail/routes.py
 +++ b/app/webmail/routes.py
 @@ -2,6 +2,7 @@
@@ -38,7 +38,7 @@ index 3a09879..0428183 100644
  
  from flask import (
      Blueprint,
-@@ -198,7 +199,11 @@ def search():
+@@ -205,7 +206,11 @@ def search():
          if len(q) > MAX_SEARCH:
              flash(f"Search term too long (max {MAX_SEARCH} characters).", "error")
          else:
