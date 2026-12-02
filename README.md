@@ -143,7 +143,7 @@ mapping are in **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
 - 🤖 **Synthetic monitoring**: a Playwright robot runs a full user journey every minute
 - 👤 **Real User Monitoring**: LCP, INP, CLS and Navigation Timing from real browsers, with robots excluded
 - 📊 **4 Grafana dashboards**: Overview, Security, Performance & infrastructure, User experience
-- 🚨 **23 alert rules**: availability, latency, error rate, anomalies (z-score), resources, security. Sent by e-mail through Alertmanager
+- 🚨 **20 alert rules**: availability, latency, error rate, anomalies (z-score), resources, security. Sent by e-mail through Alertmanager
 
 ### 📬 The webmail itself
 
@@ -247,7 +247,7 @@ Every JSON log line carries a `trace_id`. Clicking it opens the request's trace 
 | **Logs** | Grafana Alloy → Loki | Centralized structured logs |
 | **Traces** | OpenTelemetry → Alloy → Tempo | Per-request spans linked to logs |
 | **User experience** | Playwright robot, in-app RUM beacon | Synthetic journeys and Core Web Vitals |
-| **Dashboards & alerts** | Grafana, Alertmanager | 4 dashboards, 23 rules, e-mail notifications |
+| **Dashboards & alerts** | Grafana, Alertmanager | 4 dashboards, 20 rules, e-mail notifications |
 | **Load testing** | k6 | User journeys with thresholds, streamed to Prometheus |
 
 ## Getting Started
@@ -307,11 +307,12 @@ webmail-devsecops/
 
 ## Academic Context
 
-This project was built as the evaluation for two courses at **CY Tech (CY Cergy Paris Université)**,
-during an exchange semester from **École Polytechnique de Sousse**:
+This project was built at **École Polytechnique de Sousse** (5th year, Computer Engineering,
+Cybersecurity specialty, 2026/2027) as the evaluation for two courses taught by
+**Mr. Abderrahmen Abdeljalil**:
 
 - **Sécurité des Applications & email**
-- **Monitoring de l'expérience & supervision des performances**
+- **Monitoring de l'Expérience & Supervision des Performances**
 
 The brief asked for one integrated architecture covering both, not two separate projects.
 That requirement is why the security results feed the same dashboards and alerting as the
