@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Sign in · SecureMail{% endblock %}
+{% block auth %}
+<h1 class="auth-title">Sign in</h1>
+<p class="auth-lede">Use the account your administrator created for you.</p>
+<form class="form" method="post" action="{{ url_for('main.login') }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="field">
+    <label for="username">Username</label>
+    <input id="username" name="username" required maxlength="32" autocomplete="username" autocapitalize="none" spellcheck="false" autofocus>
+  </div>
+  <div class="field">
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" required autocomplete="current-password">
+  </div>
+  <button type="submit" class="btn btn-primary btn-block">Sign in</button>
+</form>
+{% endblock %}

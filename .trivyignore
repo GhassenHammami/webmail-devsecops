@@ -1,0 +1,4 @@
+# Accepted vulnerabilities (course L5: accepted risk).
+# Format: CVE id, optionally with an expiry date:
+#   CVE-2024-00000 exp:2027-01-31
+# Every entry needs a comment: why it is accepted, who approved it.

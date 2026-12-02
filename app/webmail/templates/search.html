@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Search · SecureMail{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Search</h1>
+  {% if q %}<p class="page-meta">{{ results | length }} result{{ '' if results | length == 1 else 's' }} for <strong>{{ q }}</strong></p>{% endif %}
+</div>
+{% if results %}
+  {% with items = results, show_folder = true, folder_kind = '' %}{% include "_list.html" %}{% endwith %}
+{% elif q %}
+<div class="empty">
+  <p class="empty-title">No messages match</p>
+  <p>Search looks at subjects and message text. Try a shorter word.</p>
+</div>
+{% else %}
+<div class="empty">
+  <p class="empty-title">Search your mail</p>
+  <p>Type a word from a subject or message in the search box above.</p>
+</div>
+{% endif %}
+{% endblock %}

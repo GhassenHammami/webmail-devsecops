@@ -1,0 +1,205 @@
+# DevSecOps pipeline for SecureMail.
+#
+# Triggered on every push to main, on every pull request towards main, and manually.
+# Runs on the self-hosted runner installed on the lab VM, so it can deploy to the
+# local Docker engine and push metrics to the monitoring stack.
+#
+#   unit-tests ─┐
+#   sast ───────┤
+#   secrets ────┼──► gate-build ──┐
+#   sca ────────┤                 ├──► deploy-prod (main only, every gate green)
+#   build+image ┘──► deploy-test ──► dast ──► gate-dast ──┘
+#
+# Blocking policy (security/policy.yml): CRITICAL/HIGH block, MEDIUM opens a ticket.
+# A blocked commit is still deployed to the isolated TEST environment so DAST can
+# produce evidence, but it can never be promoted to PROD.
+
+name: DevSecOps pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: devsecops-lab          # one runner, one environment: run pipelines one at a time
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+env:
+  IMAGE: webmail:${{ github.sha }}
+  PUSHGATEWAY: http://localhost:9091
+  SEMGREP_IMAGE: semgrep/semgrep:latest
+  GITLEAKS_IMAGE: zricethezav/gitleaks:latest
+  TRIVY_IMAGE: aquasec/trivy:latest
+  ZAP_IMAGE: ghcr.io/zaproxy/zaproxy:stable
+
+jobs:
+  # ------------------------------------------------------------------ tests
+  unit-tests:
+    name: Unit & security regression tests
+    runs-on: [self-hosted, linux]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run pytest inside the test image stage
+        run: docker build --target test --progress plain app/
+
+  # ------------------------------------------------------------------- SAST
+  sast:
+    name: SAST (Semgrep)
+    runs-on: [self-hosted, linux]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Semgrep scan
+        run: |
+          mkdir -p reports/build
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+            -v "$PWD:/src" -w /src "$SEMGREP_IMAGE" \
+            semgrep scan --metrics=off \
+              --config p/python --config p/flask --config p/owasp-top-ten \
+              --config security/semgrep/ \
+              --json --output reports/build/semgrep.json \
+              --sarif-output reports/build/semgrep.sarif \
+              app/
+      - uses: actions/upload-artifact@v4
+        with: { name: report-sast, path: reports/build/semgrep.*, retention-days: 14 }
+
+  # ---------------------------------------------------------------- secrets
+  secrets:
+    name: Secret scanning (Gitleaks)
+    runs-on: [self-hosted, linux]
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }       # full history: secrets hide in old commits
+      - name: Gitleaks scan (new commits + current tree)
+        env:
+          BEFORE: ${{ github.event.before }}
+          BASE_REF: ${{ github.base_ref }}
+        run: security/scripts/run-gitleaks.sh reports/build/gitleaks.json
+      - uses: actions/upload-artifact@v4
+        with: { name: report-secrets, path: reports/build/gitleaks.json, retention-days: 14 }
+
+  # -------------------------------------------------------------------- SCA
+  sca:
+    name: SCA + SBOM (Trivy)
+    runs-on: [self-hosted, linux]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependency scan and SBOM
+        run: |
+          mkdir -p reports/build "$HOME/.cache/trivy"
+          trivy() { docker run --rm --user "$(id -u):$(id -g)" \
+            -v "$HOME/.cache/trivy:/cache" -v "$PWD:/src" -w /src "$TRIVY_IMAGE" --cache-dir /cache "$@"; }
+          trivy fs --scanners vuln --ignorefile .trivyignore \
+            --format json --output reports/build/trivy-fs.json app/
+          trivy fs --format cyclonedx --output reports/build/sbom.cdx.json app/
+          trivy fs --scanners vuln --ignorefile .trivyignore --format table app/ || true
+      - uses: actions/upload-artifact@v4
+        with: { name: report-sca, path: "reports/build/trivy-fs.json\nreports/build/sbom.cdx.json", retention-days: 14 }
+
+  # ---------------------------------------------------------- build + image
+  build:
+    name: Build image + image scan
+    runs-on: [self-hosted, linux]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build runtime image
+        run: |
+          docker build --target runtime --build-arg APP_VERSION=${GITHUB_SHA::8} \
+            --label org.opencontainers.image.revision=$GITHUB_SHA -t "$IMAGE" app/
+      - name: Scan image (OS packages + Python libs)
+        run: |
+          mkdir -p reports/build "$HOME/.cache/trivy"
+          docker save "$IMAGE" -o /tmp/webmail-image.tar
+          docker run --rm --user "$(id -u):$(id -g)" -v "$HOME/.cache/trivy:/cache" \
+            -v /tmp/webmail-image.tar:/image.tar:ro -v "$PWD:/src" -w /src "$TRIVY_IMAGE" \
+            --cache-dir /cache image --input /image.tar --scanners vuln --ignore-unfixed \
+            --ignorefile .trivyignore --format json --output reports/build/trivy-image.json
+          rm -f /tmp/webmail-image.tar
+      - uses: actions/upload-artifact@v4
+        with: { name: report-image, path: reports/build/trivy-image.json, retention-days: 14 }
+
+  # ------------------------------------------------------ security gate (1)
+  gate-build:
+    name: Security gate (code, deps, secrets, image)
+    needs: [sast, secrets, sca, build]
+    if: always()
+    runs-on: [self-hosted, linux]
+    outputs:
+      decision: ${{ steps.gate.outputs.decision }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: report-*, path: reports/build, merge-multiple: true }
+      - name: Apply blocking policy
+        id: gate
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 security/gate/gate.py --stage build --reports reports/build \
+            --policy security/policy.yml --pushgateway "$PUSHGATEWAY" --open-issues
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: gate-build, path: reports/build/gate-build/, retention-days: 30 }
+
+  # ------------------------------------------------------------ deploy TEST
+  deploy-test:
+    name: Deploy to TEST
+    needs: [build]
+    runs-on: [self-hosted, linux]
+    steps:
+      - uses: actions/checkout@v4
+      - run: deploy/deploy.sh test "$IMAGE"
+
+  # ------------------------------------------------------------------- DAST
+  dast:
+    name: DAST (OWASP ZAP, authenticated)
+    needs: [deploy-test]
+    runs-on: [self-hosted, linux]
+    steps:
+      - uses: actions/checkout@v4
+      - name: ZAP full scan against TEST
+        run: security/scripts/run-zap.sh reports/dast/zap
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: report-dast, path: reports/dast/zap/, retention-days: 14 }
+
+  gate-dast:
+    name: Security gate (running application)
+    needs: [dast]
+    if: always() && needs.dast.result != 'skipped'
+    runs-on: [self-hosted, linux]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: report-dast, path: reports/dast/zap }
+      - name: Apply blocking policy
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 security/gate/gate.py --stage dast --reports reports/dast \
+            --policy security/policy.yml --pushgateway "$PUSHGATEWAY" --open-issues
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: gate-dast, path: reports/dast/gate-dast/, retention-days: 30 }
+
+  # ------------------------------------------------------------ deploy PROD
+  deploy-prod:
+    name: Deploy to PROD
+    needs: [unit-tests, gate-build, gate-dast]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, linux]
+    steps:
+      - uses: actions/checkout@v4
+      - run: deploy/deploy.sh prod "$IMAGE"
+      - name: Record the deployment (Grafana annotation)
+        run: |
+          cat <<EOF | curl -sf --data-binary @- "$PUSHGATEWAY/metrics/job/deployments/env/prod" || true
+          # TYPE devsecops_deploy_timestamp_seconds gauge
+          devsecops_deploy_timestamp_seconds{sha="${GITHUB_SHA::8}"} $(date +%s)
+          EOF

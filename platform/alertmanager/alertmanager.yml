@@ -1,0 +1,37 @@
+# Alertmanager: groups, deduplicates and routes alerts.
+# Notifications are emailed to the on-call mailbox in Mailpit (http://<vm>:8025),
+# so they can be shown during the demo without any external account.
+global:
+  smtp_smarthost: mailpit:1025
+  smtp_from: alertmanager@securemail.lab
+  smtp_require_tls: false
+
+route:
+  receiver: oncall
+  group_by: [alertname, env]
+  group_wait: 10s
+  group_interval: 1m
+  repeat_interval: 4h
+  routes:
+    - matchers: [category="security"]
+      receiver: security-team
+      group_wait: 5s
+
+receivers:
+  - name: oncall
+    email_configs:
+      - to: oncall@securemail.lab
+        send_resolved: true
+        headers: { Subject: '[{{ .Status | toUpper }}] {{ .CommonLabels.alertname }} ({{ .CommonLabels.severity }})' }
+  - name: security-team
+    email_configs:
+      - to: security@securemail.lab
+        send_resolved: true
+        headers: { Subject: '[SECURITY][{{ .Status | toUpper }}] {{ .CommonLabels.alertname }}' }
+  # Optional: Discord / Slack webhook - see docs/SETUP.md
+
+inhibit_rules:
+  # If the webmail is down, don't also page for its latency or synthetic failures.
+  - source_matchers: [alertname="WebmailDown"]
+    target_matchers: [category="performance"]
+    equal: [env]

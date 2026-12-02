@@ -1,0 +1,142 @@
+# Custom Semgrep rules for the SecureMail webmail.
+# They complement the community rule packs (p/python, p/flask, p/owasp-top-ten)
+# with project-specific checks. Severity mapping used by the security gate:
+#   ERROR -> high, WARNING -> medium, INFO -> low
+# A rule can override this with metadata.gate-severity.
+rules:
+  - id: webmail-sqli-formatted-query
+    languages: [python]
+    severity: ERROR
+    message: >-
+      SQL query built with string formatting/concatenation and passed to execute().
+      User input can change the structure of the query (SQL injection).
+      Use a parameterised query: execute("... WHERE x = ?", (value,)).
+    metadata:
+      category: security
+      cwe: "CWE-89: SQL Injection"
+      owasp: "A05:2025 - Injection"
+      gate-severity: high
+      references: ["https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html"]
+    pattern-either:
+      - pattern: $DB.execute(f"...", ...)
+      - pattern: $DB.execute("..." % $X, ...)
+      - pattern: $DB.execute("..." + $X, ...)
+      - pattern: $DB.execute($X + "...", ...)
+      - pattern: $DB.execute("...".format(...), ...)
+      # Query string built first, executed later.
+      - patterns:
+          - pattern-inside: |
+              $Q = $EXPR
+              ...
+          - pattern: $DB.execute($Q, ...)
+          - metavariable-pattern:
+              metavariable: $EXPR
+              pattern-either:
+                - pattern: f"..."
+                - pattern: '"..." % $X'
+                - pattern: '"..." + $X'
+                - pattern: '"...".format(...)'
+
+  - id: webmail-jinja-safe-filter
+    languages: [generic]
+    severity: ERROR
+    message: >-
+      The Jinja2 '|safe' filter disables HTML auto-escaping. If the value comes from
+      the user (search term, email body...) this is a Cross-Site Scripting (XSS) flaw.
+    metadata:
+      category: security
+      cwe: "CWE-79: Cross-site Scripting"
+      owasp: "A05:2025 - Injection"
+      gate-severity: high
+    paths:
+      include: ["*.html", "*.jinja", "*.j2"]
+    pattern-regex: '\{\{[^}]*\|\s*safe\b[^}]*\}\}'
+
+  - id: webmail-markup-unescaped
+    languages: [python]
+    severity: WARNING
+    message: Markup() marks a string as safe HTML. Never wrap user-controlled data with it.
+    metadata:
+      category: security
+      cwe: "CWE-79: Cross-site Scripting"
+      owasp: "A05:2025 - Injection"
+    pattern-either:
+      - pattern: markupsafe.Markup($X)
+      - pattern: flask.Markup($X)
+      - pattern: Markup($X)
+    pattern-not: Markup("...")
+
+  - id: webmail-command-injection
+    languages: [python]
+    severity: ERROR
+    message: >-
+      Command executed through a shell. Arguments built from user input can inject
+      extra commands. Pass an argument list and avoid shell=True / os.system.
+    metadata:
+      category: security
+      cwe: "CWE-78: OS Command Injection"
+      owasp: "A05:2025 - Injection"
+      gate-severity: high
+    pattern-either:
+      - pattern: subprocess.$F(..., shell=True, ...)
+      - pattern: os.system(...)
+      - pattern: os.popen(...)
+
+  - id: webmail-exception-details-to-user
+    languages: [python]
+    severity: WARNING
+    message: >-
+      Exception details are returned to the user. Error messages can reveal the SQL
+      query, the database engine or internal paths (error-based injection helper).
+      Log the details and show a generic message instead.
+    metadata:
+      category: security
+      cwe: "CWE-209: Information Exposure Through an Error Message"
+      owasp: "A10:2025 - Mishandling of Exceptional Conditions"
+    patterns:
+      - pattern-inside: |
+          try:
+            ...
+          except $T as $E:
+            ...
+      - pattern-either:
+          - pattern: flash(<... $E ...>, ...)
+          - pattern: return <... $E ...>
+          - pattern: render_template(..., $K=<... $E ...>, ...)
+
+  - id: webmail-hardcoded-secret-key
+    languages: [python]
+    severity: ERROR
+    message: Flask SECRET_KEY is hard-coded. Anyone reading the code can forge session cookies.
+    metadata:
+      category: security
+      cwe: "CWE-798: Hard-coded Credentials"
+      owasp: "A04:2025 - Cryptographic Failures"
+      gate-severity: high
+    pattern-either:
+      - pattern: $APP.config["SECRET_KEY"] = "..."
+      - pattern: $APP.secret_key = "..."
+      - pattern: $APP.config.update(..., SECRET_KEY="...", ...)
+
+  - id: webmail-flask-debug
+    languages: [python]
+    severity: ERROR
+    message: Flask debug mode exposes an interactive debugger (remote code execution).
+    metadata:
+      category: security
+      cwe: "CWE-489: Active Debug Code"
+      owasp: "A02:2025 - Security Misconfiguration"
+      gate-severity: high
+    pattern: $APP.run(..., debug=True, ...)
+
+  - id: webmail-weak-hash
+    languages: [python]
+    severity: WARNING
+    message: MD5/SHA-1 are broken for security use. For passwords use a slow KDF (werkzeug/scrypt/argon2).
+    metadata:
+      category: security
+      cwe: "CWE-328: Use of Weak Hash"
+      owasp: "A04:2025 - Cryptographic Failures"
+    pattern-either:
+      - pattern: hashlib.md5(...)
+      - pattern: hashlib.sha1(...)

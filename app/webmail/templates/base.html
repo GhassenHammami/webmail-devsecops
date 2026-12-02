@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}SecureMail{% endblock %}</title>
+  <link rel="preload" href="{{ url_for('static', filename='fonts/instrument-sans-latin-wght-normal.woff2') }}" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}" type="image/svg+xml">
+  <script src="{{ url_for('static', filename='rum.js') }}" defer></script>
+</head>
+<body data-page="{{ page or 'other' }}" class="{% block body_class %}{% endblock %}">
+{% macro brand() -%}
+  <svg class="mark" viewBox="0 0 32 32" aria-hidden="true">
+    <rect x="3" y="7" width="26" height="18" rx="4" fill="currentColor"/>
+    <path d="M6.5 11l9.5 6.5 9.5-6.5" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>
+  <span>SecureMail</span>
+{%- endmacro %}
+{% macro flashes() -%}
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for category, text in messages %}
+      <p class="notice notice-{{ category }}" role="{{ 'alert' if category == 'error' else 'status' }}">{{ text }}</p>
+    {% endfor %}
+  {% endwith %}
+{%- endmacro %}
+
+{% if current_user() %}
+<div class="shell">
+  <aside class="sidebar">
+    <a class="brand" href="{{ url_for('main.inbox') }}">{{ brand() }}</a>
+    <a class="compose-btn" href="{{ url_for('main.compose') }}">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 14.5V16h1.5l8.8-8.8-1.5-1.5L4 14.5zm11.7-8.2a1 1 0 000-1.4l-.6-.6a1 1 0 00-1.4 0l-.9.9 1.5 1.5.4-.4z" fill="currentColor"/></svg>
+      New message
+    </a>
+    <nav class="folders" aria-label="Folders">
+      <a href="{{ url_for('main.inbox') }}" {% if page == 'inbox' %}aria-current="page"{% endif %}>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 11l2-6h10l2 6v4a1 1 0 01-1 1H4a1 1 0 01-1-1v-4zm0 0h4l1 2h4l1-2h4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+        Inbox
+        {% if unread %}<span class="count" aria-label="{{ unread }} unread">{{ unread }}</span>{% endif %}
+      </a>
+      <a href="{{ url_for('main.sent') }}" {% if page == 'sent' %}aria-current="page"{% endif %}>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10l14-6-5 13-2.5-5L3 10z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+        Sent
+      </a>
+    </nav>
+    <div class="account">
+      <span class="avatar av-{{ current_user() | hue }}" aria-hidden="true">{{ current_user() | initial }}</span>
+      <span class="account-name">{{ current_user() }}<small>{{ current_user() }}@securemail.lab</small></span>
+      <form action="{{ url_for('main.logout') }}" method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="icon-btn" aria-label="Sign out" title="Sign out">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 4H5a1 1 0 00-1 1v10a1 1 0 001 1h3M13 13.5L16.5 10 13 6.5M16.5 10H8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </form>
+    </div>
+  </aside>
+
+  <div class="workspace">
+    <header class="toolbar">
+      <form class="search" action="{{ url_for('main.search') }}" method="get" role="search">
+        <label for="q" class="visually-hidden">Search mail</label>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M13.2 13.2L17 17" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        <input id="q" name="q" type="search" maxlength="100" placeholder="Search mail" value="{{ q or '' }}" autocomplete="off">
+        <button type="submit" class="visually-hidden">Search</button>
+      </form>
+    </header>
+    <main class="content" id="main">
+      {{ flashes() }}
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+{% else %}
+<main class="auth" id="main">
+  <div class="auth-panel">
+    <span class="brand">{{ brand() }}</span>
+    {{ flashes() }}
+    {% block auth %}{% block anon_content %}{% endblock %}{% endblock %}
+  </div>
+</main>
+{% endif %}
+</body>
+</html>

@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}{{ folder }} · SecureMail{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{{ folder }}</h1>
+  <p class="page-meta">{% if folder == 'Inbox' and unread %}{{ unread }} unread of {{ messages | length }}{% else %}{{ messages | length }} message{{ '' if messages | length == 1 else 's' }}{% endif %}</p>
+</div>
+{% if messages %}
+  {% with items = messages, show_folder = false, folder_kind = page %}{% include "_list.html" %}{% endwith %}
+{% else %}
+<div class="empty">
+  {% if folder == 'Inbox' %}
+    <p class="empty-title">Your inbox is empty</p>
+    <p>New mail sent to {{ current_user() }}@securemail.lab will appear here.</p>
+  {% else %}
+    <p class="empty-title">Nothing sent yet</p>
+    <p><a href="{{ url_for('main.compose') }}">Write a message</a> and it will be kept here.</p>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}

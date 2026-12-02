@@ -1,0 +1,37 @@
+# One webmail environment (test or prod). Used by deploy/deploy.sh.
+name: webmail-${APP_ENV}
+
+services:
+  webmail:
+    image: ${IMAGE}
+    container_name: webmail-${APP_ENV}
+    restart: unless-stopped
+    env_file:
+      - /opt/webmail/${APP_ENV}.env      # SECRET_KEY + seeded accounts (never in Git)
+    environment:
+      APP_ENV: ${APP_ENV}
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4318
+    ports:
+      - "${HOST_PORT}:8000"
+    volumes: [data:/data]
+    labels:
+      lab.service: webmail
+      lab.env: ${APP_ENV}
+    networks: [lab]
+    # Container hardening
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    cpus: 2
+
+volumes:
+  data:
+
+networks:
+  lab:
+    external: true
+    name: webmail-lab

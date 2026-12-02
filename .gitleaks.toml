@@ -1,0 +1,13 @@
+# Gitleaks configuration: default rule set + project allowlist.
+title = "SecureMail secret scanning"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Files that contain no real secrets"
+paths = [
+  '''app/tests/''',                  # test fixtures use throwaway passwords
+  '''docs/''',
+  '''\.trivyignore''',
+]

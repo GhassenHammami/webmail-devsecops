@@ -1,0 +1,57 @@
+# Recording rules: pre-computed series used by dashboards and alerts.
+# Naming convention: level:metric:operation (Prometheus best practice).
+groups:
+  - name: webmail-sli
+    interval: 15s
+    rules:
+      # Traffic, errors, latency (the "golden signals") for PROD
+      - record: env:webmail_requests:rate5m
+        expr: sum by (env) (rate(webmail_http_requests_total{route!="/metrics"}[5m]))
+      - record: env:webmail_errors:ratio_rate5m
+        expr: |
+          sum by (env) (rate(webmail_http_requests_total{status=~"5.."}[5m]))
+          / clamp_min(sum by (env) (rate(webmail_http_requests_total{route!="/metrics"}[5m])), 1e-9)
+      - record: env:webmail_latency_seconds:p95_5m
+        expr: histogram_quantile(0.95, sum by (env, le) (rate(webmail_http_request_duration_seconds_bucket{route!~"/metrics|/healthz"}[5m])))
+      - record: env:webmail_latency_seconds:p50_5m
+        expr: histogram_quantile(0.50, sum by (env, le) (rate(webmail_http_request_duration_seconds_bucket{route!~"/metrics|/healthz"}[5m])))
+
+      # Apdex (T = 0.3 s): satisfied <= T, tolerating <= 4T, frustrated above.
+      - record: env:webmail_apdex:5m
+        expr: |
+          (
+            sum by (env) (rate(webmail_http_request_duration_seconds_bucket{le="0.3",route!~"/metrics|/healthz|/rum"}[5m]))
+            + sum by (env) (rate(webmail_http_request_duration_seconds_bucket{le="1.2",route!~"/metrics|/healthz|/rum"}[5m]))
+          ) / 2
+          / clamp_min(sum by (env) (rate(webmail_http_request_duration_seconds_count{route!~"/metrics|/healthz|/rum"}[5m])), 1e-9)
+
+  - name: webmail-baseline
+    # Baseline / anomaly model from the Monitoring course (L2):
+    #   baseline = normal behaviour over the last hour, anomaly = sudden break from it.
+    interval: 30s
+    rules:
+      - record: env:webmail_latency_seconds:p95_5m:avg1h
+        expr: avg_over_time(env:webmail_latency_seconds:p95_5m[1h])
+      - record: env:webmail_latency_seconds:p95_5m:stddev1h
+        expr: stddev_over_time(env:webmail_latency_seconds:p95_5m[1h])
+      - record: env:webmail_latency_seconds:p95_5m:zscore
+        expr: |
+          (env:webmail_latency_seconds:p95_5m - env:webmail_latency_seconds:p95_5m:avg1h)
+          / clamp_min(env:webmail_latency_seconds:p95_5m:stddev1h, 0.005)
+      - record: env:webmail_requests:rate5m:avg1h
+        expr: avg_over_time(env:webmail_requests:rate5m[1h])
+      - record: env:webmail_requests:rate5m:stddev1h
+        expr: stddev_over_time(env:webmail_requests:rate5m[1h])
+      - record: env:webmail_login_failures:rate5m
+        expr: sum by (env) (rate(webmail_login_attempts_total{result=~"failure|blocked"}[5m]))
+
+  - name: slo
+    interval: 1m
+    rules:
+      # Availability SLI from the black-box probe (share of successful probes)
+      - record: env:webmail_availability:ratio_1h
+        expr: avg by (env) (avg_over_time(probe_success{job="blackbox-http"}[1h]))
+      - record: env:webmail_availability:ratio_24h
+        expr: avg by (env) (avg_over_time(probe_success{job="blackbox-http"}[24h]))
+      - record: env:synthetic_success:ratio_1h
+        expr: avg by (env) (avg_over_time(synthetic_check_success[1h]))

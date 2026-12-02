@@ -1,0 +1,149 @@
+# Alerting rules. Labels:
+#   severity: critical | warning | info
+#   category: availability | performance | experience | security | infrastructure
+# "for:" avoids alerting on a single bad sample (noise reduction, course L6).
+groups:
+  # ------------------------------------------------------------- availability
+  - name: availability
+    rules:
+      - alert: WebmailDown
+        expr: probe_success{job="blackbox-http", env="prod"} == 0
+        for: 1m
+        labels: { severity: critical, category: availability }
+        annotations:
+          summary: "Webmail endpoint {{ $labels.instance }} is not responding"
+          description: "The black-box HTTP probe has failed for 1 minute."
+      - alert: SmtpDown
+        expr: probe_success{job="blackbox-tcp"} == 0
+        for: 1m
+        labels: { severity: critical, category: availability }
+        annotations:
+          summary: "SMTP server (Mailpit) is not accepting connections"
+      - alert: SyntheticJourneyFailing
+        # The checker already retries once before reporting a failure.
+        expr: synthetic_check_success == 0
+        for: 2m
+        labels: { severity: critical, category: experience }
+        annotations:
+          summary: "Users cannot complete the '{{ $labels.journey }}' journey"
+          description: "The synthetic browser test has failed for 2 minutes (login, read, search, send)."
+      - alert: SyntheticCheckStale
+        expr: time() - synthetic_check_last_success_timestamp_seconds > 300
+        for: 1m
+        labels: { severity: warning, category: experience }
+        annotations:
+          summary: "No successful synthetic run for more than 5 minutes"
+
+  # -------------------------------------------------------------- performance
+  - name: performance
+    rules:
+      - alert: HighLatencyP95
+        expr: env:webmail_latency_seconds:p95_5m{env="prod"} > 0.5
+        for: 2m
+        labels: { severity: warning, category: performance }
+        annotations:
+          summary: "p95 latency is {{ $value | humanizeDuration }} (threshold 500 ms)"
+      - alert: HighErrorRate
+        expr: env:webmail_errors:ratio_rate5m{env="prod"} > 0.05
+        for: 2m
+        labels: { severity: critical, category: performance }
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of requests fail with 5xx"
+      - alert: LatencyAnomaly
+        # Dynamic threshold: p95 more than 3 standard deviations above its 1 h baseline.
+        expr: |
+          env:webmail_latency_seconds:p95_5m:zscore{env="prod"} > 3
+          and env:webmail_latency_seconds:p95_5m{env="prod"} > 0.1
+        for: 2m
+        labels: { severity: warning, category: performance }
+        annotations:
+          summary: "Latency anomaly: p95 is {{ $value | printf \"%.1f\" }} sigma above its baseline"
+      - alert: TrafficAnomaly
+        expr: |
+          env:webmail_requests:rate5m{env="prod"}
+            > env:webmail_requests:rate5m:avg1h{env="prod"} + 4 * clamp_min(env:webmail_requests:rate5m:stddev1h{env="prod"}, 0.5)
+        for: 2m
+        labels: { severity: info, category: performance }
+        annotations:
+          summary: "Unusual traffic: {{ $value | printf \"%.1f\" }} req/s (far above the 1 h baseline)"
+      - alert: ApdexLow
+        expr: env:webmail_apdex:5m{env="prod"} < 0.85
+        for: 3m
+        labels: { severity: warning, category: experience }
+        annotations:
+          summary: "Apdex is {{ $value | printf \"%.2f\" }} (target 0.85)"
+      - alert: PoorLargestContentfulPaint
+        expr: |
+          histogram_quantile(0.75, sum by (le) (rate(webmail_rum_lcp_seconds_bucket[15m]))) > 2.5
+        for: 5m
+        labels: { severity: warning, category: experience }
+        annotations:
+          summary: "Real users: LCP p75 is {{ $value | humanizeDuration }} (Core Web Vitals 'poor' > 2.5 s)"
+
+  # ----------------------------------------------------------- infrastructure
+  - name: infrastructure
+    rules:
+      - alert: HostHighCpu
+        expr: 100 * (1 - avg(rate(node_cpu_seconds_total{mode="idle"}[2m]))) > 85
+        for: 2m
+        labels: { severity: warning, category: infrastructure }
+        annotations:
+          summary: "VM CPU usage is {{ $value | printf \"%.0f\" }}%"
+      - alert: HostHighMemory
+        expr: 100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) > 85
+        for: 2m
+        labels: { severity: warning, category: infrastructure }
+        annotations:
+          summary: "VM memory usage is {{ $value | printf \"%.0f\" }}%"
+      - alert: HostDiskFilling
+        expr: 100 * (1 - node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"}) > 85
+        for: 5m
+        labels: { severity: warning, category: infrastructure }
+        annotations:
+          summary: "Root filesystem is {{ $value | printf \"%.0f\" }}% full"
+      - alert: ContainerNearMemoryLimit
+        expr: |
+          container_memory_working_set_bytes{name=~"webmail-.*"}
+            / clamp_min(container_spec_memory_limit_bytes{name=~"webmail-.*"}, 1) > 0.9
+        for: 2m
+        labels: { severity: warning, category: infrastructure }
+        annotations:
+          summary: "Container {{ $labels.name }} uses over 90% of its memory limit"
+
+  # ----------------------------------------------------------------- security
+  - name: security
+    rules:
+      - alert: SecurityGateBlocked
+        expr: devsecops_gate_status == 2
+        labels: { severity: critical, category: security }
+        annotations:
+          summary: "Security gate '{{ $labels.stage }}' blocked the last pipeline run"
+          description: "{{ with query \"devsecops_findings_blocking\" }}{{ . | first | value }}{{ end }} blocking finding(s). See the GitHub Actions run summary."
+      - alert: CriticalVulnerabilityDetected
+        expr: sum by (tool) (devsecops_findings{severity="critical"}) > 0
+        labels: { severity: critical, category: security }
+        annotations:
+          summary: "{{ $value }} critical finding(s) reported by {{ $labels.tool }}"
+      - alert: BruteForceSuspected
+        # More than 10 failed logins per minute (all sources) on prod.
+        expr: env:webmail_login_failures:rate5m{env="prod"} * 60 > 10
+        for: 1m
+        labels: { severity: warning, category: security }
+        annotations:
+          summary: "{{ $value | printf \"%.0f\" }} failed logins per minute: possible brute force or credential stuffing"
+      - alert: LoginRateLimitTriggered
+        expr: increase(webmail_security_events_total{type="rate_limited", env="prod"}[5m]) > 0
+        labels: { severity: info, category: security }
+        annotations:
+          summary: "The login rate limit returned HTTP 429 {{ $value | printf \"%.0f\" }} time(s) in 5 min"
+      - alert: AccessControlViolations
+        # IDOR / BOLA attempts: users requesting messages that are not theirs.
+        expr: increase(webmail_security_events_total{type="access_denied", env="prod"}[5m]) > 5
+        labels: { severity: warning, category: security }
+        annotations:
+          summary: "{{ $value | printf \"%.0f\" }} attempts to open other users' messages in 5 min (IDOR probing)"
+      - alert: CsrfFailures
+        expr: increase(webmail_security_events_total{type="csrf_failure", env="prod"}[5m]) > 5
+        labels: { severity: info, category: security }
+        annotations:
+          summary: "Many requests with missing/invalid CSRF tokens (forged requests or scanner)"

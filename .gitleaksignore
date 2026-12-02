@@ -1,0 +1,4 @@
+# Accepted secret findings (course L5: accepted risk).
+# One gitleaks fingerprint per line, e.g.:
+#   <commit>:<file>:<rule-id>:<line>
+# Every entry must be justified in a comment above it.

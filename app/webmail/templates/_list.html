@@ -1,0 +1,18 @@
+{# Shared message list. `items`, `show_folder` and `folder_kind` come from the including page. #}
+<ul class="msg-list" role="list">
+{% for m in items %}
+  {% set other = m.recipient if (m.folder == 'sent' or folder_kind == 'sent') else m.sender %}
+  <li>
+    <a class="msg-row{% if not m.is_read and (m.folder == 'inbox' or folder_kind == 'inbox') %} is-unread{% endif %}" href="{{ url_for('main.message', message_id=m.id) }}">
+      <span class="avatar av-{{ other | hue }}" aria-hidden="true">{{ other | initial }}</span>
+      <span class="msg-who">{% if folder_kind == 'sent' or m.folder == 'sent' %}<span class="to">To</span> {% endif %}{{ other | person }}</span>
+      <span class="msg-text">
+        <span class="msg-subject">{{ m.subject }}</span>
+        <span class="msg-snippet">{{ m.snippet }}</span>
+      </span>
+      {% if show_folder %}<span class="tag">{{ m.folder | capitalize }}</span>{% endif %}
+      <time class="msg-time" datetime="{{ m.created_at | int }}" title="{{ m.created_at | ts }}">{{ m.created_at | when }}</time>
+    </a>
+  </li>
+{% endfor %}
+</ul>

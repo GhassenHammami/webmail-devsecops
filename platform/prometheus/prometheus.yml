@@ -1,0 +1,73 @@
+# Prometheus: pulls (scrapes) metrics every 15 s from every component.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    platform: webmail-devsecops
+
+rule_files:
+  - /etc/prometheus/rules/*.yml
+
+alerting:
+  alertmanagers:
+    - static_configs: [{ targets: ["alertmanager:9093"] }]
+
+scrape_configs:
+  # --- level 1: component (host + containers) -------------------------------
+  - job_name: node
+    static_configs: [{ targets: ["node-exporter:9100"], labels: { instance: devsecops-project } }]
+
+  - job_name: cadvisor
+    static_configs: [{ targets: ["cadvisor:8080"] }]
+    metric_relabel_configs:   # keep cardinality low: only named containers
+      - source_labels: [name]
+        regex: ""
+        action: drop
+
+  # --- application metrics (white-box) --------------------------------------
+  - job_name: webmail
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["webmail-prod:8000"]
+        labels: { env: prod }
+      - targets: ["webmail-test:8000"]
+        labels: { env: test }
+
+  # --- level 2: endpoint (black-box HTTP + TCP probes) ----------------------
+  - job_name: blackbox-http
+    metrics_path: /probe
+    params: { module: [http_2xx] }
+    static_configs:
+      - targets:
+          - http://webmail-prod:8000/healthz
+          - http://webmail-prod:8000/login
+        labels: { env: prod }
+    relabel_configs: &blackbox_relabel
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox:9115
+
+  - job_name: blackbox-tcp
+    metrics_path: /probe
+    params: { module: [tcp_connect] }
+    static_configs:
+      - targets: ["mailpit:1025"]          # SMTP port of the mail server
+        labels: { env: prod, service: smtp }
+    relabel_configs: *blackbox_relabel
+
+  # --- levels 3-4: functional + experience (synthetic user journeys) --------
+  - job_name: synthetic
+    static_configs: [{ targets: ["synthetic:9105"], labels: { env: prod } }]
+
+  # --- CI/CD security results pushed by the pipeline ------------------------
+  - job_name: pushgateway
+    honor_labels: true
+    static_configs: [{ targets: ["pushgateway:9091"] }]
+
+  # --- the monitoring stack itself -----------------------------------------
+  - job_name: platform
+    static_configs:
+      - targets: ["prometheus:9090", "alertmanager:9093", "loki:3100", "tempo:3200", "alloy:12345"]

@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}New message · SecureMail{% endblock %}
+{% block content %}
+<div class="page-head"><h1>New message</h1></div>
+<form class="composer" method="post" action="{{ url_for('main.compose') }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="composer-line">
+    <label for="to">To</label>
+    <input id="to" name="to" required maxlength="64" value="{{ form.get('to', '') }}" placeholder="bob or bob@securemail.lab" autocomplete="off" autocapitalize="none" spellcheck="false">
+  </div>
+  <div class="composer-line">
+    <label for="subject">Subject</label>
+    <input id="subject" name="subject" required maxlength="200" value="{{ form.get('subject', '') }}">
+  </div>
+  <label for="body" class="visually-hidden">Message</label>
+  <textarea id="body" name="body" rows="14" maxlength="10000" placeholder="Write your message">{{ form.get('body', '') }}</textarea>
+  <div class="composer-foot">
+    <button type="submit" class="btn btn-primary">Send</button>
+    <a class="btn btn-quiet" href="{{ url_for('main.inbox') }}">Discard</a>
+  </div>
+</form>
+{% endblock %}

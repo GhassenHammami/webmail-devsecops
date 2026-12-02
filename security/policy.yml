@@ -1,0 +1,41 @@
+# Security blocking policy (course L5 - "Politique de blocage").
+#
+# Every finding from every scanner is normalised to one of these severities:
+#   critical, high, medium, low, info
+# and the action below is applied:
+#   block  -> the gate fails: merge is blocked, nothing is promoted to prod
+#   ticket -> the pipeline passes, a GitHub issue is opened for follow-up
+#   report -> listed in the report only
+#   ignore -> dropped
+actions:
+  critical: block
+  high: block
+  medium: ticket
+  low: report
+  info: ignore
+
+# Secrets are always critical, whatever the tool says: a leaked credential must be
+# revoked, and it stays in Git history.
+secrets_severity: critical
+
+# Maximum number of new tickets opened by one pipeline run (avoid issue floods).
+max_tickets_per_run: 10
+
+# Accepted risks (course L5 - "Gestion d'un risque accepté").
+# Each exception must name WHO accepted it, WHY, and WHEN it expires.
+# Expired exceptions stop applying automatically and the finding blocks again.
+# Match on the finding fingerprint (see gate report) or on a rule/CVE id.
+#
+# Tool-native mechanisms are also used:
+#   - false positive in code:  "# nosemgrep: <rule-id>" + justification comment
+#   - accepted CVE:            .trivyignore
+#   - accepted secret finding: .gitleaksignore
+exceptions:
+  - id: "zap:10049"            # "Non-Storable Content" / cache informational alerts
+    reason: "Private pages intentionally send Cache-Control: no-store."
+    approved_by: "security-referent"
+    expires: "2027-06-30"
+  - id: "zap:10011"            # Cookie without Secure flag
+    reason: "Lab runs over plain HTTP on a private NAT network. Enable SESSION_COOKIE_SECURE behind TLS."
+    approved_by: "security-referent"
+    expires: "2027-06-30"

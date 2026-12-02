@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}{{ msg.subject }} · SecureMail{% endblock %}
+{% block content %}
+<article class="letter">
+  <div class="letter-actions">
+    <a class="back" href="{{ url_for('main.sent' if msg.folder == 'sent' else 'main.inbox') }}">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12 15l-5-5 5-5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      {{ 'Sent' if msg.folder == 'sent' else 'Inbox' }}
+    </a>
+    <form method="post" action="{{ url_for('main.delete', message_id=msg.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn btn-quiet btn-danger">Delete</button>
+    </form>
+  </div>
+  <h1 class="letter-subject">{{ msg.subject }}</h1>
+  <div class="letter-from">
+    <span class="avatar avatar-lg av-{{ msg.sender | hue }}" aria-hidden="true">{{ msg.sender | initial }}</span>
+    <div>
+      <p class="from-name">{{ msg.sender | person }} <span>&lt;{{ msg.sender }}&gt;</span></p>
+      <p class="from-to">to {{ msg.recipient }}</p>
+    </div>
+    <time datetime="{{ msg.created_at | int }}">{{ msg.created_at | ts }}</time>
+  </div>
+  <div class="letter-body">{{ msg.body }}</div>
+</article>
+{% endblock %}

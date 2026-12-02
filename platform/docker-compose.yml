@@ -1,0 +1,154 @@
+# Shared platform: mail server + monitoring/observability stack.
+# Started once on the VM with scripts/start-platform.sh, independently of the
+# webmail deployments (which the pipeline replaces on every run).
+#
+#   Collect   node-exporter, cAdvisor, blackbox, synthetic, Alloy (logs + traces)
+#   Store     Prometheus (metrics), Loki (logs), Tempo (traces), Pushgateway (pipeline results)
+#   Use       Grafana (dashboards), Alertmanager (alerts -> Mailpit inbox)
+name: platform
+
+x-defaults: &defaults
+  restart: unless-stopped
+  networks: [lab]
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+services:
+  # ------------------------------------------------------------------- mail
+  mailpit:
+    <<: *defaults
+    image: axllent/mailpit:v1.21
+    container_name: mailpit
+    ports: ["8025:8025"]                 # web UI: relayed webmail mail + alert emails
+    environment:
+      MP_MAX_MESSAGES: 5000
+      MP_SMTP_AUTH_ACCEPT_ANY: 1
+      MP_SMTP_AUTH_ALLOW_INSECURE: 1
+
+  # ---------------------------------------------------------------- metrics
+  prometheus:
+    <<: *defaults
+    image: prom/prometheus:v2.55.1
+    container_name: prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=15d
+      - --web.enable-lifecycle
+      - --web.enable-remote-write-receiver     # k6 load-test results
+    volumes:
+      - ./prometheus:/etc/prometheus:ro
+      - prometheus-data:/prometheus
+    ports: ["9090:9090"]
+
+  pushgateway:
+    <<: *defaults
+    image: prom/pushgateway:v1.10.0
+    container_name: pushgateway
+    ports: ["9091:9091"]                 # the CI runner pushes security results here
+
+  alertmanager:
+    <<: *defaults
+    image: prom/alertmanager:v0.27.0
+    container_name: alertmanager
+    command: [--config.file=/etc/alertmanager/alertmanager.yml, --storage.path=/alertmanager]
+    volumes: [./alertmanager:/etc/alertmanager:ro]
+    ports: ["9093:9093"]
+
+  node-exporter:
+    <<: *defaults
+    image: prom/node-exporter:v1.8.2
+    container_name: node-exporter
+    pid: host
+    command: [--path.rootfs=/host]
+    volumes: ["/:/host:ro,rslave"]
+
+  cadvisor:
+    <<: *defaults
+    image: gcr.io/cadvisor/cadvisor:v0.49.1
+    container_name: cadvisor
+    privileged: true
+    devices: [/dev/kmsg]
+    command: [--docker_only=true, --housekeeping_interval=10s]
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+      - /dev/disk/:/dev/disk:ro
+
+  blackbox:
+    <<: *defaults
+    image: prom/blackbox-exporter:v0.25.0
+    container_name: blackbox
+    command: [--config.file=/etc/blackbox/blackbox.yml]
+    volumes: [./blackbox:/etc/blackbox:ro]
+
+  # ------------------------------------------------------------ logs+traces
+  loki:
+    <<: *defaults
+    image: grafana/loki:3.3.2
+    container_name: loki
+    command: [-config.file=/etc/loki/local-config.yaml]   # image default: single binary, filesystem
+
+  tempo:
+    <<: *defaults
+    image: grafana/tempo:2.6.1
+    container_name: tempo
+    command: [-config.file=/etc/tempo/tempo.yml]
+    volumes: [./tempo/tempo.yml:/etc/tempo/tempo.yml:ro]
+
+  alloy:
+    <<: *defaults
+    image: grafana/alloy:v1.5.1
+    container_name: alloy
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --storage.path=/var/lib/alloy/data
+      - /etc/alloy/config.alloy
+    volumes:
+      - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro    # discover containers and read their logs
+    ports: ["12345:12345"]
+
+  # ------------------------------------------------------- synthetic checks
+  synthetic:
+    <<: *defaults
+    build: ../synthetic
+    image: webmail-synthetic:local
+    container_name: synthetic
+    labels: { lab.service: synthetic, lab.env: prod }
+    environment:
+      TARGET_URL: http://webmail-prod:8000
+      SYNTHETIC_USER: synthetic
+      SYNTHETIC_PASSWORD: ${SYNTHETIC_PASSWORD:?run scripts/setup-vm.sh first}
+      INTERVAL_SECONDS: "60"
+    shm_size: 512m
+
+  # ------------------------------------------------------------ dashboards
+  grafana:
+    <<: *defaults
+    image: grafana/grafana:11.4.0
+    container_name: grafana
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?run scripts/setup-vm.sh first}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/00-overview.json
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports: ["3000:3000"]
+
+volumes:
+  prometheus-data:
+  grafana-data:
+
+networks:
+  lab:
+    external: true
+    name: webmail-lab

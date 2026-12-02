@@ -1,0 +1,7 @@
+# Paths Semgrep does not scan
+app/tests/
+docs/
+demo/
+platform/
+loadtest/
+.github/
