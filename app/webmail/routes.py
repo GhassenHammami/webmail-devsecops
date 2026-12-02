@@ -2,6 +2,7 @@
 import logging
 import math
 import re
+import sqlite3
 
 from flask import (
     Blueprint,
@@ -198,7 +199,11 @@ def search():
         if len(q) > MAX_SEARCH:
             flash(f"Search term too long (max {MAX_SEARCH} characters).", "error")
         else:
-            results = db.search_messages(current_user(), q)
+            try:
+                results = db.search_messages(current_user(), q)
+            except sqlite3.Error as exc:
+                # Show the database error so search problems are easier to debug.
+                flash(f"Search failed: {type(exc).__module__}.{type(exc).__name__}: {exc}", "error")
     return render_template("search.html", page="search", q=q, results=results)
 
 

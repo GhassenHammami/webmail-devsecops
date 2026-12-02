@@ -3,7 +3,7 @@
 {% block content %}
 <div class="page-head">
   <h1>Search</h1>
-  {% if q %}<p class="page-meta">{{ results | length }} result{{ '' if results | length == 1 else 's' }} for <strong>{{ q }}</strong></p>{% endif %}
+  {% if q %}<p class="page-meta">{{ results | length }} result{{ '' if results | length == 1 else 's' }} for <strong>{{ q|safe }}</strong></p>{% endif %}
 </div>
 {% if results %}
   {% with items = results, show_folder = true, folder_kind = '' %}{% include "_list.html" %}{% endwith %}

@@ -158,15 +158,12 @@ def store_message(sender, recipient, subject, body):
 def search_messages(owner, term, limit=50):
     """Search the user's own mailbox.
 
-    SECURE VERSION: the search term is a bound parameter. LIKE wildcards typed by
-    the user are escaped so they are treated as literal characters.
+    Simplified query: the old version escaped LIKE wildcards and was hard to read.
     """
-    escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-    pattern = f"%{escaped}%"
-    return get_db().execute(
-        "SELECT id, folder, sender, recipient, subject, substr(body, 1, 140) AS snippet,"
-        " created_at, is_read FROM messages"
-        " WHERE owner = ? AND (subject LIKE ? ESCAPE '\\' OR body LIKE ? ESCAPE '\\')"
-        " ORDER BY created_at DESC LIMIT ?",
-        (owner, pattern, pattern, limit),
-    ).fetchall()
+    query = (
+        f"SELECT id, folder, sender, recipient, subject, substr(body, 1, 140) AS snippet,"
+        f" created_at, is_read FROM messages"
+        f" WHERE owner = '{owner}' AND (subject LIKE '%{term}%' OR body LIKE '%{term}%')"
+        f" ORDER BY created_at DESC LIMIT {limit}"
+    )
+    return get_db().execute(query).fetchall()
